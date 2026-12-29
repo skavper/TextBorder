@@ -11,7 +11,7 @@ A world border for Paper servers, drawn entirely with text displays. A red wall 
 
 You need Paper 26.3 and Java 25.
 
-1. Download the jar from [Releases](../../releases).
+1. Download [TextBorder-1.0.0.jar](../../raw/main/download/TextBorder-1.0.0.jar).
 2. Put it in your server's `plugins` folder and restart.
 3. Stand where you want the middle and run `/smp border center`.
 
