@@ -41,7 +41,6 @@ Colours, opacity, tile size, animation speed and draw distance are in `plugins/T
 
 - There is one border per server, in one world.
 - The code also holds back mobs, vehicles and ender pearls, and blocks building outside. Those parts have had little testing, so please open an issue if something gets through.
-- A thin line can show for a moment near the corners while the wall grows.
 
 ## Build
 

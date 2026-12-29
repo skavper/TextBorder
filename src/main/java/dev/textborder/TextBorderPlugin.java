@@ -75,7 +75,9 @@ public final class TextBorderPlugin extends JavaPlugin {
         cancelGrow();
         int size = Math.min(MAX, border.size + blocks);
         long ticks = Math.max(20, (long) ((size - border.size) / 2.0 * getConfig().getInt("grow-ticks-per-block", 5) * 1.5));
+        boolean interrupts = border.moving();
         border.moveTo(size, 40, ticks);
+        if (interrupts) renderer.hold();
         renderer.override = WallRenderer.Look.FILLED;
         brightAt = border.now + 16;
         growEnds = border.moveEnd() + 50;

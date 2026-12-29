@@ -55,7 +55,38 @@ public final class Border {
     double z0(long t) { return lerp(fromZ0, toZ0, t); }
     double z1(long t) { return lerp(fromZ1, toZ1, t); }
 
+    double progress(long t) {
+        return t >= moveEnd ? 1 : t <= moveStart ? 0 : (t - moveStart) / (double) (moveEnd - moveStart);
+    }
+
+    /**
+     * Where a spot on a wall is at a time, given where it ends up. Spots inside the old wall stay put.
+     * New ones unfold from the old corner, all at an even speed, so neighbours never come apart.
+     */
+    double spot(boolean alongX, double end, long t) {
+        double a = alongX ? clamp(end, fromX0, fromX1) : clamp(end, fromZ0, fromZ1);
+        double b = alongX ? clamp(end, toX0, toX1) : clamp(end, toZ0, toZ1);
+        return a + (b - a) * progress(t);
+    }
+
+    /** The opposite: which final spot is at this place right now. */
+    double finalSpot(boolean alongX, double place, long t) {
+        double lo = alongX ? fromX0 : fromZ0, hi = alongX ? fromX1 : fromZ1;
+        double endLo = alongX ? toX0 : toZ0, endHi = alongX ? toX1 : toZ1;
+        double s = progress(t);
+        if (place < lo) return s <= 0 ? endLo : Math.max(endLo, lo + (place - lo) / s);
+        if (place > hi) return s <= 0 ? endHi : Math.min(endHi, hi + (place - hi) / s);
+        return clamp(place, endLo, endHi);
+    }
+
+    /** How far each wall travels in the current move. */
+    double travel() {
+        return Math.max(Math.max(Math.abs(toX0 - fromX0), Math.abs(toX1 - fromX1)),
+            Math.max(Math.abs(toZ0 - fromZ0), Math.abs(toZ1 - fromZ1)));
+    }
+
     boolean moving() { return now >= moveStart && now < moveEnd; }
+    boolean moveStartsNow() { return now == moveStart && moveEnd > moveStart; }
     long moveEnd() { return moveEnd; }
 
     // Solid limits, on whole blocks, so a block is either fully in or fully out.

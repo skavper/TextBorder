@@ -22,8 +22,6 @@ import org.joml.Vector3f;
 
 /** Draws the wall with text displays. Only the parts near players exist. */
 final class WallRenderer {
-    /** Ticks between position updates while the wall moves. The client smooths in between. */
-    static final int STEP = 10;
     private static final int NORTH = 0, SOUTH = 1, WEST = 2, EAST = 3;
     private static final float[] YAW = {0f, 180f, -90f, 90f};
     private static final int SPAWNS_PER_UPDATE = 300;
@@ -43,6 +41,8 @@ final class WallRenderer {
     private static final class Cell {
         int wall, col, row;
         double anchor;
+        double base;             // where the wall was when this was made; it slides from there
+        boolean late;            // made while moving, still has to join in
         long born;
         double strength;         // 1 near players, fading to 0 at the top of the wall
         final List<Part> parts = new ArrayList<>();
@@ -59,7 +59,6 @@ final class WallRenderer {
     private final float labelScale;
     private final int maxDisplays;
     private int displays;
-    private boolean wasMoving;
 
     double fillBottom;
     double shownFill;
@@ -116,11 +115,9 @@ final class WallRenderer {
 
         long now = border.now;
         boolean moving = border.moving();
-        if (now % STEP == 0) {
-            if (moving || wasMoving) {
-                for (Cell c : cells.values()) place(c, now + STEP, STEP);
-            }
-            wasMoving = moving;
+        // One long, even slide that the player's own game draws, so it is smooth at any frame rate.
+        if (border.moveStartsNow()) {
+            for (Cell c : cells.values()) slide(c, now);
         }
         if (now % 5 == 0) updateCells(now);
         ripples.tick();
@@ -132,16 +129,13 @@ final class WallRenderer {
 
     private void updateCells(long now) {
         Map<Long, Double> wanted = new HashMap<>();
-        // While moving, make tiles before the wall reaches them, so no gaps open at the corners.
-        long ahead = now + 3 * STEP;
-        double x0 = Math.min(border.x0(now), border.x0(ahead)), x1 = Math.max(border.x1(now), border.x1(ahead));
-        double z0 = Math.min(border.z0(now), border.z0(ahead)), z1 = Math.max(border.z1(now), border.z1(ahead));
+        double x0 = border.x0(now), x1 = border.x1(now), z0 = border.z0(now), z1 = border.z1(now);
         for (Player p : border.world.getPlayers()) {
             Location l = p.getLocation();
-            want(wanted, NORTH, l.getX(), l.getZ() - z0, l.getY(), x0, x1);
-            want(wanted, SOUTH, l.getX(), z1 - l.getZ(), l.getY(), x0, x1);
-            want(wanted, WEST, l.getZ(), l.getX() - x0, l.getY(), z0, z1);
-            want(wanted, EAST, l.getZ(), x1 - l.getX(), l.getY(), z0, z1);
+            want(wanted, NORTH, l.getX(), l.getZ() - z0, l.getY());
+            want(wanted, SOUTH, l.getX(), z1 - l.getZ(), l.getY());
+            want(wanted, WEST, l.getZ(), l.getX() - x0, l.getY());
+            want(wanted, EAST, l.getZ(), x1 - l.getX(), l.getY());
         }
         for (Iterator<Cell> it = cells.values().iterator(); it.hasNext(); ) {
             Cell c = it.next();
@@ -166,12 +160,14 @@ final class WallRenderer {
         }
     }
 
-    private void want(Map<Long, Double> out, int wall, double along, double dist, double y, double lo, double hi) {
+    private void want(Map<Long, Double> out, int wall, double along, double dist, double y) {
         if (Math.abs(dist) >= range) return;
         double half = Math.sqrt(range * range - dist * dist);
         double mid = center(wall);
-        int c0 = (int) Math.floor((Math.max(lo, along - half) - mid) / tile);
-        int c1 = (int) Math.ceil((Math.min(hi, along + half) - mid) / tile) - 1;
+        double from = border.finalSpot(wall <= SOUTH, along - half, border.now);
+        double to = border.finalSpot(wall <= SOUTH, along + half, border.now);
+        int c0 = (int) Math.floor((from - mid) / tile);
+        int c1 = (int) Math.ceil((to - mid) / tile) - 1;
         int r0 = (int) Math.floor((y - 16) / tile), r1 = (int) Math.floor((y + 44) / tile);
         for (int r = r0; r <= r1; r++) {
             // The top melts into the sky.
@@ -194,6 +190,7 @@ final class WallRenderer {
         c.row = (int) (key & 0x7FFFFFFFL) - (1 << 30);
         c.anchor = center(c.wall) + (c.col + 0.5) * tile;
         c.born = now;
+        c.base = edge(c.wall, now);
         Location at = location(c, now);
         if (!at.getWorld().isChunkLoaded(at.getBlockX() >> 4, at.getBlockZ() >> 4)) return null;
 
@@ -212,6 +209,8 @@ final class WallRenderer {
             c.parts.add(q);
         }
         boolean moving = border.moving();
+        c.late = moving;
+        double reach = tile + 2 * (now < border.moveEnd() ? border.travel() : 0);
         for (Part p : c.parts) {
             p.display = border.world.spawn(at, TextDisplay.class, d -> {
                 d.setPersistent(false);
@@ -221,14 +220,13 @@ final class WallRenderer {
                 d.setShadowed(false);
                 d.setViewRange(4f);
                 // Real size, or clients that hide covered entities hide tiles that start in the ground.
-                d.setDisplayWidth((float) tile);
+                d.setDisplayWidth((float) reach);
                 d.setDisplayHeight((float) tile);
-                d.setTeleportDuration(STEP);
-                // New tiles fade in, except on a moving wall, where they start with no width.
+                // New tiles fade in, except on a moving wall, where every colour is held.
                 int color = color(c, p);
                 p.sent = moving ? color : color & 0xFFFFFF | 0x1A000000;
                 d.setBackgroundColor(Color.fromARGB(p.sent));
-                shape(d, c, p, now);
+                shape(d, c, p, moving ? now + 2 : now);
             });
             displays++;
         }
@@ -252,13 +250,36 @@ final class WallRenderer {
         };
     }
 
-    private void place(Cell c, long t, int ticks) {
-        Location at = location(c, t);
+    private double edge(int wall, long t) {
+        return switch (wall) {
+            case NORTH -> border.z0(t);
+            case SOUTH -> border.z1(t);
+            case WEST -> border.x0(t);
+            default -> border.x1(t);
+        };
+    }
+
+    /** Starts the slide to where the wall ends up, or joins in with the rest of it. */
+    private void slide(Cell c, long now) {
+        c.late = false;
+        int ticks = (int) Math.max(1, border.moveEnd() - now);
         for (Part p : c.parts) {
+            // Covers the whole trip, so clients do not hide the tile on the way.
+            p.display.setDisplayWidth((float) (tile + 2 * (border.travel() + Math.abs(edge(c.wall, now) - c.base))));
             p.display.setInterpolationDuration(ticks);
             p.display.setInterpolationDelay(0);
-            shape(p.display, c, p, t);
-            p.display.teleport(at);
+            shape(p.display, c, p, border.moveEnd());
+        }
+    }
+
+    /** Freezes every tile where it is now, when a new move replaces one that is still going. */
+    void hold() {
+        for (Cell c : cells.values()) {
+            for (Part p : c.parts) {
+                p.display.setInterpolationDuration(1);
+                p.display.setInterpolationDelay(0);
+                shape(p.display, c, p, border.now);
+            }
         }
     }
 
@@ -268,20 +289,22 @@ final class WallRenderer {
      */
     private void shape(TextDisplay d, Cell c, Part p, long t) {
         boolean alongX = c.wall <= SOUTH;
-        double lo = alongX ? border.x0(t) : border.z0(t), hi = alongX ? border.x1(t) : border.z1(t);
         double start = c.anchor - tile / 2;
         // Squares stay inside their own panel: one that crossed into the next would hide its red.
         double half = p.size / 2, x = Border.clamp(p.x, half, tile - half), y = Border.clamp(p.y, half, tile - half);
         double from = p.square ? start + x - half : start;
         double to = p.square ? start + x + half : start + tile;
-        double a = Border.clamp(from, lo, hi) - c.anchor;
-        double b = Border.clamp(to, lo, hi) - c.anchor;
+        double a = border.spot(alongX, from, t) - c.anchor;
+        double b = border.spot(alongX, to, t) - c.anchor;
         // On these two walls the display's own right-hand side points the other way.
         boolean flipped = c.wall == SOUTH || c.wall == WEST;
         double left = flipped ? -b : a;
+        // The display itself never moves. Sliding it like this is what keeps the motion smooth.
+        double out = edge(c.wall, t) - c.base;
+        if (c.wall == SOUTH || c.wall == EAST) out = -out;
         float w = (float) Math.max(0.0001, b - a), h = (float) (p.square ? Math.max(0.0001, p.size) : tile);
         d.setTransformation(new Transformation(
-            new Vector3f((float) left + 0.4f * w, (float) (p.square ? y - half : 0), (float) (p.square ? p.depth : 0.01)),
+            new Vector3f((float) left + 0.4f * w, (float) (p.square ? y - half : 0), (float) (out + (p.square ? p.depth : 0.01))),
             new Quaternionf(), new Vector3f(8 * w, 4 * h, 1), new Quaternionf()));
     }
 
@@ -339,7 +362,7 @@ final class WallRenderer {
         int rgb = mixColors(lowColor, highColor, height);
         double opacity = (look == Look.EMPTY ? emptyOpacity : filledOpacity) * (1 - 0.3 * height);
         double white = look == Look.GROWING ? 0.2 : 0;
-        if (ripples.busy()) white += 0.4 * ripples.flash(c.wall, c.anchor, (c.row + 0.5) * tile);
+        if (!p.square && ripples.busy()) white += 0.3 * ripples.flash(c.wall, c.anchor, (c.row + 0.5) * tile);
         if (p.square) {
             white += p.glow;
             opacity = Math.min(1, opacity * 1.3);
@@ -359,7 +382,11 @@ final class WallRenderer {
 
     private void recolor(long now, boolean moving) {
         // Moving and recolouring share one client animation, so colours wait for the wall to stop.
-        if (moving || now % 2 != 0) return;
+        if (moving) {
+            for (Cell c : cells.values()) if (c.late && now - c.born >= 2) slide(c, now);
+            return;
+        }
+        if (now % 2 != 0) return;
         for (Cell c : cells.values()) {
             if (now - c.born < 2) continue;
             for (Part p : c.parts) {
@@ -370,7 +397,7 @@ final class WallRenderer {
                 int color = color(c, p);
                 if (color == p.sent) continue;
                 p.sent = color;
-                p.display.setInterpolationDuration(ripples.busy() ? 3 : 15);
+                p.display.setInterpolationDuration(!p.square && ripples.busy() ? 2 : 15);
                 p.display.setInterpolationDelay(0);
                 p.display.setBackgroundColor(Color.fromARGB(color));
             }
