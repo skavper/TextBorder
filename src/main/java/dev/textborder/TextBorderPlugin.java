@@ -32,7 +32,7 @@ public final class TextBorderPlugin extends JavaPlugin {
         saveDefaultConfig();
         dataFile = new File(getDataFolder(), "border.yml");
         renderer = new WallRenderer(this, border);
-        guard = new BorderGuard(this, border);
+        guard = new BorderGuard(this, border, renderer.ripples);
         load();
         getServer().getPluginManager().registerEvents(guard, this);
         getServer().getScheduler().runTaskTimer(this, this::tick, 1, 1);

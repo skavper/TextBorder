@@ -21,6 +21,10 @@ label-scale: 1.5
 # How fast the squares grow, shrink and move around. 2 is twice as fast.
 animation-speed: 1
 
+# Electric ripple where someone hits or walks into the wall.
+ripple: true
+ripple-sound: true
+
 # The wall is one colour that changes with height (RRGGBB).
 colors:
   bottom: 'C80000'

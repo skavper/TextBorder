@@ -3,6 +3,7 @@
 A world border for Paper servers, drawn entirely with text displays. A red wall that gets lighter towards the top, with squares that grow, shrink and move around on it. Players need no mods or resource pack.
 
 - Solid: players stop at the wall without rubber-banding, and the server checks every move
+- Sends out an electric ripple where someone hits it or walks into it
 - Grows with an animation and a title
 - Fills up to show progress towards a goal, with text floating on the wall
 - Only the parts near players exist, and the border is remembered after a restart

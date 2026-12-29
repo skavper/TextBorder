@@ -50,6 +50,7 @@ final class WallRenderer {
 
     private final TextBorderPlugin plugin;
     private final Border border;
+    final Ripples ripples;
     private final Map<Long, Cell> cells = new HashMap<>();
     private final Map<UUID, TextDisplay> labels = new HashMap<>();
     private final int lowColor, highColor;
@@ -68,6 +69,7 @@ final class WallRenderer {
     WallRenderer(TextBorderPlugin plugin, Border border) {
         this.plugin = plugin;
         this.border = border;
+        ripples = new Ripples(plugin, border);
         var c = plugin.getConfig();
         tile = Math.max(1, c.getDouble("tile-size", 4));
         range = Math.max(8, c.getDouble("render-distance", 72));
@@ -95,6 +97,7 @@ final class WallRenderer {
     int displayCount() { return displays; }
 
     void clear() {
+        ripples.clear();
         for (Cell c : cells.values()) remove(c);
         cells.clear();
         labels.values().forEach(TextDisplay::remove);
@@ -120,6 +123,7 @@ final class WallRenderer {
             wasMoving = moving;
         }
         if (now % 5 == 0) updateCells(now);
+        ripples.tick();
         recolor(now, moving);
         if (now % 2 == 0) updateLabels();
     }
@@ -335,12 +339,13 @@ final class WallRenderer {
         int rgb = mixColors(lowColor, highColor, height);
         double opacity = (look == Look.EMPTY ? emptyOpacity : filledOpacity) * (1 - 0.3 * height);
         double white = look == Look.GROWING ? 0.2 : 0;
+        if (ripples.busy()) white += 0.4 * ripples.flash(c.wall, c.anchor, (c.row + 0.5) * tile);
         if (p.square) {
             white += p.glow;
             opacity = Math.min(1, opacity * 1.3);
         }
         int alpha = (int) Math.round(255 * opacity * c.strength);
-        return alpha << 24 | mixColors(rgb, 0xFFFFFF, white);
+        return alpha << 24 | mixColors(rgb, 0xFFFFFF, Math.min(1, white));
     }
 
     private static int mixColors(int a, int b, double t) {
@@ -365,7 +370,7 @@ final class WallRenderer {
                 int color = color(c, p);
                 if (color == p.sent) continue;
                 p.sent = color;
-                p.display.setInterpolationDuration(15);
+                p.display.setInterpolationDuration(ripples.busy() ? 3 : 15);
                 p.display.setInterpolationDelay(0);
                 p.display.setBackgroundColor(Color.fromARGB(color));
             }
