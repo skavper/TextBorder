@@ -47,6 +47,7 @@ final class BorderGuard implements Listener {
     private final Border border;
     private final Ripples ripples;
     private final boolean containMobs;
+    private final double knockback;
     private final Map<UUID, Set<Pos>> fakes = new HashMap<>();
     /** Clicking a fake block can make it vanish on the player's screen, so send it again until this tick. */
     private final Map<UUID, Long> resendUntil = new HashMap<>();
@@ -58,6 +59,7 @@ final class BorderGuard implements Listener {
     BorderGuard(TextBorderPlugin plugin, Border border, Ripples ripples) {
         this.ripples = ripples;
         this.border = border;
+        knockback = Border.clamp(plugin.getConfig().getDouble("knockback", 0.9), 0, 4);
         containMobs = plugin.getConfig().getBoolean("contain-mobs", true);
         if (wetBarrier instanceof Waterlogged w) w.setWaterlogged(true);
     }
@@ -147,7 +149,18 @@ final class BorderGuard implements Listener {
             return;
         }
         boolean first = touching.add(id);
-        if (first || pushing(p, wall)) shock(p, wall, wall <= 1 ? l.getX() : l.getZ(), l.getY() + 1.1, 14);
+        if (!first && !pushing(p, wall)) return;
+        if (!shock(p, wall, wall <= 1 ? l.getX() : l.getZ(), l.getY() + 1.1, 8)) return;
+        if (knockback <= 0) return;
+        Vector push = switch (wall) {
+            case 0 -> new Vector(0, 0, 1);
+            case 1 -> new Vector(0, 0, -1);
+            case 2 -> new Vector(1, 0, 0);
+            default -> new Vector(-1, 0, 0);
+        };
+        p.setVelocity(push.multiply(knockback).setY(Math.min(0.4, knockback * 0.4)));
+        // The same camera jolt as taking damage, without the damage.
+        p.sendHurtAnimation(0);
     }
 
     /** True while the player holds a movement key that points at this wall. */
@@ -166,10 +179,11 @@ final class BorderGuard implements Listener {
         };
     }
 
-    private void shock(Player p, int wall, double along, double y, int cooldown) {
-        if (nextShock.getOrDefault(p.getUniqueId(), 0L) > border.now) return;
+    private boolean shock(Player p, int wall, double along, double y, int cooldown) {
+        if (nextShock.getOrDefault(p.getUniqueId(), 0L) > border.now) return false;
         nextShock.put(p.getUniqueId(), border.now + cooldown);
         ripples.start(wall, along, y);
+        return true;
     }
 
     /** Punching the wall. */

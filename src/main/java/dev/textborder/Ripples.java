@@ -21,6 +21,8 @@ import org.joml.Vector3f;
 final class Ripples {
     private static final int MAX_ACTIVE = 12;
     private static final int LIFE = 26;
+    private static final int SHAKE_TIME = 14;
+    private static final double SHAKE_RANGE = 12;
     /** Size of a pixel in the wave and in the lightning, in blocks. */
     private static final double PIXEL = 0.5, BOLT = 0.125;
     private static final int RADIUS = 8;            // in wave pixels
@@ -41,6 +43,8 @@ final class Ripples {
         final List<int[]> waiting = new ArrayList<>();
         final List<Spark> sparks = new ArrayList<>();
         final List<TextDisplay> bolts = new ArrayList<>();
+        /** Which way the wall is jolting right now: sideways, up, in or out. */
+        double joltX, joltY, joltZ;
 
         Ripple(int wall, double along, double y) {
             this.wall = wall;
@@ -73,6 +77,12 @@ final class Ripples {
         /** Returns false when it is over. */
         boolean tick() {
             int age = (int) (border.now - start);
+            if (age % 2 == 0) {
+                double left = Math.max(0, 1 - age / (double) SHAKE_TIME);
+                joltX = swing(0.3 * left);
+                joltY = swing(0.2 * left);
+                joltZ = swing(0.3 * left);
+            }
             for (Iterator<int[]> it = waiting.iterator(); it.hasNext(); ) {
                 int[] w = it.next();
                 if (w[2] > age) continue;
@@ -178,6 +188,25 @@ final class Ripples {
             if (away < 3) most = Math.max(most, (1 - away / 3) * (1 - age / LIFE));
         }
         return most;
+    }
+
+    /** Hard left or hard right, never a lazy middle, so it reads as a shake. */
+    private static double swing(double size) {
+        return (Math.random() < 0.5 ? -1 : 1) * size * (0.5 + Math.random() * 0.5);
+    }
+
+    /** Adds up how far a panel is knocked out of place. Neighbours move together, so no gaps show. */
+    void jolt(int wall, double along, double y, double[] out) {
+        out[0] = out[1] = out[2] = 0;
+        for (Ripple r : active) {
+            if (r.wall != wall) continue;
+            double near = 1 - Math.hypot(along - r.along, y - r.y) / SHAKE_RANGE;
+            if (near <= 0) continue;
+            out[0] += r.joltX * near;
+            out[1] += r.joltY * near;
+            out[2] += r.joltZ * near;
+        }
+        for (int i = 0; i < 3; i++) out[i] = Border.clamp(out[i], -0.4, 0.4);
     }
 
     void clear() {

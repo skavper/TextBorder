@@ -42,6 +42,8 @@ final class WallRenderer {
         int wall, col, row;
         double anchor;
         double base;             // where the wall was when this was made; it slides from there
+        final double[] jolt = new double[3];
+        boolean shaking;
         boolean late;            // made while moving, still has to join in
         long born;
         double strength;         // 1 near players, fading to 0 at the top of the wall
@@ -122,6 +124,7 @@ final class WallRenderer {
         if (now % 5 == 0) updateCells(now);
         ripples.tick();
         recolor(now, moving);
+        if (!moving && now % 2 == 0) shake();
         if (now % 2 == 0) updateLabels();
     }
 
@@ -259,9 +262,30 @@ final class WallRenderer {
         };
     }
 
+    private void shake() {
+        if (!ripples.busy()) return;
+        for (Cell c : cells.values()) {
+            ripples.jolt(c.wall, c.anchor, (c.row + 0.5) * tile, c.jolt);
+            boolean moved = c.jolt[0] != 0 || c.jolt[1] != 0 || c.jolt[2] != 0;
+            if (!moved && !c.shaking) continue;
+            c.shaking = moved;
+            for (Part p : c.parts) {
+                p.display.setInterpolationDuration(2);
+                p.display.setInterpolationDelay(0);
+                shape(p.display, c, p, border.now);
+            }
+        }
+    }
+
+    private static void still(Cell c) {
+        c.shaking = false;
+        java.util.Arrays.fill(c.jolt, 0);
+    }
+
     /** Starts the slide to where the wall ends up, or joins in with the rest of it. */
     private void slide(Cell c, long now) {
         c.late = false;
+        still(c);
         int ticks = (int) Math.max(1, border.moveEnd() - now);
         for (Part p : c.parts) {
             // Covers the whole trip, so clients do not hide the tile on the way.
@@ -275,6 +299,7 @@ final class WallRenderer {
     /** Freezes every tile where it is now, when a new move replaces one that is still going. */
     void hold() {
         for (Cell c : cells.values()) {
+            still(c);
             for (Part p : c.parts) {
                 p.display.setInterpolationDuration(1);
                 p.display.setInterpolationDelay(0);
@@ -304,7 +329,7 @@ final class WallRenderer {
         if (c.wall == SOUTH || c.wall == EAST) out = -out;
         float w = (float) Math.max(0.0001, b - a), h = (float) (p.square ? Math.max(0.0001, p.size) : tile);
         d.setTransformation(new Transformation(
-            new Vector3f((float) left + 0.4f * w, (float) (p.square ? y - half : 0), (float) (out + (p.square ? p.depth : 0.01))),
+            new Vector3f((float) (left + c.jolt[0]) + 0.4f * w, (float) (c.jolt[1] + (p.square ? y - half : 0)), (float) (c.jolt[2] + out + (p.square ? p.depth : 0.01))),
             new Quaternionf(), new Vector3f(8 * w, 4 * h, 1), new Quaternionf()));
     }
 

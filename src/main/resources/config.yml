@@ -24,6 +24,8 @@ animation-speed: 1
 # Electric ripple where someone hits or walks into the wall.
 ripple: true
 ripple-sound: true
+# How hard the wall throws players back when they run into it. 0 turns it off.
+knockback: 0.9
 
 # The wall is one colour that changes with height (RRGGBB).
 colors:
