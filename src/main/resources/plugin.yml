@@ -1,0 +1,18 @@
+name: TextBorder
+version: 1.0.0
+main: dev.textborder.TextBorderPlugin
+api-version: '26.3'
+description: A world border made of text displays
+commands:
+  smp:
+    description: Control the text display border
+    usage: /smp border <set|grow|fill|center|info|on|off>
+    aliases: [textborder]
+    permission: textborder.admin
+permissions:
+  textborder.admin:
+    description: Use the border commands
+    default: op
+  textborder.bypass:
+    description: Walk through the border
+    default: false

@@ -1,0 +1,32 @@
+# TextBorder. Restart the server after editing.
+
+# Size of one big tile, in blocks.
+tile-size: 4
+# How far from a player the wall is drawn, in blocks.
+render-distance: 72
+# Safety limit on how many text displays may exist at once.
+max-displays: 6000
+# Height of the full wall for "/smp border fill". Fill 0% is at the bottom, 100% at the top.
+# The bottom is measured from the ground height at the centre.
+fill-bottom-offset: -8
+fill-height: 48
+# How long the border takes to move one block when it grows (ticks, 20 = 1 second).
+grow-ticks-per-block: 5
+# Stop mobs from walking through the wall.
+contain-mobs: true
+# The floating "goal, 80%" text.
+label-distance: 24
+label-scale: 1.5
+
+# How fast the squares grow, shrink and move around. 2 is twice as fast.
+animation-speed: 1
+
+# The wall is one colour that changes with height (RRGGBB).
+colors:
+  bottom: 'C80000'
+  top: 'FF7A66'
+  # How many blocks it takes to go from the bottom colour to the top colour.
+  gradient-height: 56
+  # 0 is invisible, 1 is solid. Filled is used below the "/smp border fill" line.
+  empty-opacity: 0.6
+  filled-opacity: 0.85
