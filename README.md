@@ -12,7 +12,7 @@ A world border for Paper servers, drawn entirely with text displays. A red wall 
 
 You need Paper 26.3 and Java 25.
 
-1. Download [TextBorder-1.0.0.jar](../../raw/main/download/TextBorder-1.0.0.jar).
+1. Download [TextBorder-1.1.0.jar](../../raw/main/download/TextBorder-1.1.0.jar).
 2. Put it in your server's `plugins` folder and restart.
 3. Stand where you want the middle and run `/smp border center`.
 
@@ -35,7 +35,7 @@ You need Paper 26.3 and Java 25.
 
 ## Config
 
-Colours, opacity, tile size, animation speed and draw distance are in `plugins/TextBorder/config.yml`. Restart the server after editing.
+Colours, opacity, tile size, animation speed, knock back, the shock and draw distance are in `plugins/TextBorder/config.yml`. Restart the server after editing.
 
 ## Good to know
 

@@ -1,5 +1,5 @@
 name: TextBorder
-version: 1.0.0
+version: 1.1.0
 main: dev.textborder.TextBorderPlugin
 api-version: '26.3'
 description: A world border made of text displays
